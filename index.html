@@ -1387,7 +1387,7 @@ function loadImage(src){
   });
 }
 function roundRectPath(ctx,x,y,w,h,r){
-  const [tl,tr,br,bl] = r;
+  const [tl,tr,br,bl] = Array.isArray(r) ? r : [r,r,r,r];
   ctx.beginPath();
   ctx.moveTo(x+tl, y);
   ctx.lineTo(x+w-tr, y);
@@ -1518,10 +1518,26 @@ async function renderPostToCanvas(formatKey){
 }
 function canvasToDownload(canvas, filename){
   return new Promise(resolve=>{
-    canvas.toBlob(blob=>{
+    canvas.toBlob(async blob=>{
+      // Mobile Safari/Chrome ignore the <a download> blob trick and just open the
+      // image in a new tab instead of saving it — hand off to the native share sheet
+      // (Save Image) when the platform supports sharing files.
+      const file = new File([blob], filename, {type:'image/png'});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        try{
+          await navigator.share({files:[file], title: filename});
+          resolve();
+          return;
+        }catch(err){
+          if(err && err.name === 'AbortError'){ resolve(); return; }
+        }
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = filename; a.click();
+      a.href = url; a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
       setTimeout(()=>URL.revokeObjectURL(url), 4000);
       resolve();
     }, 'image/png');
